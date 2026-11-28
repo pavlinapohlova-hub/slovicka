@@ -2352,14 +2352,14 @@ function renderExType3(c,word){
   const wrongs=getWrongOptions(word,session.pool);
   const options=shuffle([word,...wrongs]);
   c.innerHTML=`<div class="exercise-card"><div class="exercise-type-label">🎧 Poslechni a přelož</div><div class="listen-area"><button class="listen-btn" onclick="speakWord('${esc(word.en).replace(/'/g,"\\'")}')">🔊</button><div class="listen-hint">Klikni pro přehrání</div></div></div><div class="answers">${options.map(o=>`<button class="answer-btn" onclick="answerType3(this,'${esc(o.id)}','${esc(word.id)}')">${esc(o.cs)}</button>`).join('')}</div>`;
-  setTimeout(()=>speakWord(word.en),400);
+  setTimeout(()=>speakWord(word.en,'en-US',true),400);
 }
 function renderExType11(c,word){
   const wrongs=getWrongOptions(word,session.pool);
   const options=shuffle([word,...wrongs]);
   const spoken=esc(word.cs).replace(/'/g,"\\'");
   c.innerHTML=`<div class="exercise-card"><div class="exercise-type-label">🎧 Poslechni a přelož do angličtiny</div><div class="listen-area"><button class="listen-btn" onclick="speakWord('${spoken}','cs-CZ')">🔊</button><div class="listen-hint">Klikni pro přehrání</div></div></div><div class="answers">${options.map(o=>`<button class="answer-btn" onclick="answerType3(this,'${esc(o.id)}','${esc(word.id)}')">${esc(o.en)}</button>`).join('')}</div>`;
-  setTimeout(()=>speakWord(word.cs,'cs-CZ'),400);
+  setTimeout(()=>speakWord(word.cs,'cs-CZ',true),400);
 }
 
 function toggleMute(){
@@ -2389,13 +2389,40 @@ if(window.speechSynthesis){
   speechSynthesis.onvoiceschanged=_loadVoice;
   _loadVoice();
 }
-function speakWord(text,lang='en-US'){
-  if(getMute()||!window.speechSynthesis)return;
-  speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(text);
-  u.lang=lang;u.rate=0.85;
-  if(/^en/i.test(lang)&&_preferredVoice) u.voice=_preferredVoice;
-  speechSynthesis.speak(u);
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)
+  || (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let speechActivated=false;
+let activeUtterance=null;
+
+function speakWord(text,lang='en-US',automatic=false){
+  if(getMute())return;
+  if(automatic&&isIOS&&!speechActivated)return;
+
+  const speech=window.speechSynthesis;
+  if(!speech||!window.SpeechSynthesisUtterance){
+    if(!automatic) showToast('Tento prohlížeč neumí přečíst slovíčko.','error');
+    return;
+  }
+
+  if(!automatic) speechActivated=true;
+  activeUtterance=null;
+  if(speech.speaking||speech.pending) speech.cancel();
+
+  const utterance=new SpeechSynthesisUtterance(text);
+  utterance.lang=lang;
+  utterance.rate=0.85;
+  if(!isIOS&&/^en/i.test(lang)&&_preferredVoice) utterance.voice=_preferredVoice;
+  activeUtterance=utterance;
+
+  utterance.onend=()=>{
+    if(activeUtterance===utterance) activeUtterance=null;
+  };
+  utterance.onerror=()=>{
+    if(activeUtterance!==utterance)return;
+    activeUtterance=null;
+    if(!automatic) showToast('Slovíčko se nepodařilo přehrát.','error');
+  };
+  speech.speak(utterance);
 }
 function answerType3(btn,answerId,correctId){
   document.querySelectorAll('.answer-btn').forEach(b=>b.disabled=true);
@@ -2630,7 +2657,7 @@ function renderExType6(c,word){
   const big=ap&&(ap.mode==='beginner'||ap.learningMode==='audio-images');
   const showEmoji=(o)=>o.emoji?(o.plural&&o.category!=='Parts of the body'?o.emoji+o.emoji:o.emoji):mkFallback(o,56);
   c.innerHTML=`<div class="exercise-card"><div class="exercise-type-label">${big?'🔊 POSLECHNI A VYBER OBRÁZEK':'🎧 Poslechni a vyber obrázek'}</div><div class="listen-area"><button class="listen-btn" onclick="speakWord('${esc(word.en).replace(/'/g,"\\'")}')">🔊</button><div class="listen-hint">${big?'KLIKNI PRO PŘEHRÁNÍ':'Klikni pro přehrání'}</div></div></div><div class="emoji-grid">${options.map(o=>`<div class="emoji-choice" onclick="answerType6(this,'${esc(o.id)}','${esc(word.id)}')"><span class="big-emoji">${showEmoji(o)}</span></div>`).join('')}</div>`;
-  setTimeout(()=>speakWord(word.en),400);
+  setTimeout(()=>speakWord(word.en,'en-US',true),400);
 }
 function answerType6(el,answerId,correctId){
   document.querySelectorAll('.emoji-choice').forEach(e=>e.onclick=null);
