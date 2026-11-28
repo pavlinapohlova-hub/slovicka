@@ -499,6 +499,7 @@ h1,h2,h3,.game-font{font-family:'Nunito',sans-serif;font-weight:700}
 <div class="toast" id="toast"></div>
 <div class="levelup-banner" id="levelupBanner"></div>
 
+<script src="pronunciation-en.js?v=1"></script>
 <script>
 // ============================================================
 // DEFAULT VOCAB
@@ -2393,18 +2394,35 @@ const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)
   || (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 let speechActivated=false;
 let activeUtterance=null;
+const pronunciationPlayer=new Audio();
+
+function playRecordedWord(clip,automatic){
+  pronunciationPlayer.src='data:audio/mpeg;base64,'+clip;
+  const source=pronunciationPlayer.src;
+  pronunciationPlayer.play().catch(error=>{
+    if(pronunciationPlayer.src!==source||error.name==='AbortError')return;
+    if(!automatic) showToast('Nahrávku se nepodařilo přehrát.','error');
+  });
+}
 
 function speakWord(text,lang='en-US',automatic=false){
   if(getMute())return;
   if(automatic&&isIOS&&!speechActivated)return;
 
+  if(!automatic) speechActivated=true;
+  const clips=window.vocabPronunciation;
+  const key=text.trim().toLowerCase();
+  if(isIOS&&/^en/i.test(lang)&&clips&&Object.hasOwn(clips,key)){
+    playRecordedWord(clips[key],automatic);
+    return;
+  }
+  pronunciationPlayer.pause();
   const speech=window.speechSynthesis;
   if(!speech||!window.SpeechSynthesisUtterance){
     if(!automatic) showToast('Tento prohlížeč neumí přečíst slovíčko.','error');
     return;
   }
 
-  if(!automatic) speechActivated=true;
   activeUtterance=null;
   if(speech.speaking||speech.pending) speech.cancel();
 
@@ -2422,7 +2440,15 @@ function speakWord(text,lang='en-US',automatic=false){
     activeUtterance=null;
     if(!automatic) showToast('Slovíčko se nepodařilo přehrát.','error');
   };
+  utterance.onstart=()=>{ started=true; };
+  let started=false;
   speech.speak(utterance);
+  if(!automatic) setTimeout(()=>{
+    if(activeUtterance!==utterance||started)return;
+    activeUtterance=null;
+    speech.cancel();
+    showToast('Čtení se nepodařilo spustit.','error');
+  },2500);
 }
 function answerType3(btn,answerId,correctId){
   document.querySelectorAll('.answer-btn').forEach(b=>b.disabled=true);
